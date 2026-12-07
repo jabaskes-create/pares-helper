@@ -68,3 +68,21 @@ test("backoff grows then caps at an hour", () => {
 test("RetryableError is distinguishable", () => {
   assert.ok(new RetryableError("x") instanceof Error);
 });
+
+test("buildFindUrl with an archive matches the address PARES produced", () => {
+  assert.equal(
+    buildFindUrl({ text: "cochinilla", archive: 10 }),
+    "https://pares.cultura.gob.es/ParesBusquedas20/catalogo/find?nm=&texto=cochinilla&archivo=10&signaturaCompleta=S"
+  );
+});
+
+test("PARES application-error page is retryable, not an empty result", async () => {
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async () => ({ status: 200, ok: true, text: async () => "<h1>Problem encountered when searching</h1><p>An application error has occurred. Please try again.</p>" });
+  try {
+    const { fetchPage } = await import("../api/_lib/pares.js");
+    await assert.rejects(() => fetchPage("https://example.test"), RetryableError);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
