@@ -54,6 +54,10 @@ export async function fetchPage(url, { timeoutMs = 25000 } = {}) {
     if (/Bad Gateway/i.test(html.slice(0, 2000)) && !/Results Page/i.test(html)) {
       throw new RetryableError("PARES returned a Bad Gateway page");
     }
+    // PARES sometimes answers 200 with its own error page; that is not "no results".
+    if (/An application error has occurred|Problem encountered when searching/i.test(html)) {
+      throw new RetryableError("PARES returned an application error page");
+    }
     return html;
   } catch (e) {
     if (e instanceof RetryableError) throw e;

@@ -29,7 +29,8 @@ export default async function handler(req, res) {
   const key = crypto.createHash("sha1").update(s.url).digest("hex");
   const cacheRef = store.collection("cache").doc(key);
   const cached = await cacheRef.get();
-  if (cached.exists && now - cached.data().fetchedAt < CACHE_MS) {
+  const usable = (c) => c.total !== null || (c.records && c.records.length > 0); // ignore old empty, unexplained entries
+  if (cached.exists && now - cached.data().fetchedAt < CACHE_MS && usable(cached.data())) {
     const c = cached.data();
     await doc.ref.update({ state: "done", nextTryAt: null, total: c.total, records: c.records, fromCache: true, error: null });
     return res.json({ done: doc.id, fromCache: true });
@@ -39,6 +40,9 @@ export default async function handler(req, res) {
     await store.collection("meta").doc("worker").set({ lastFetchAt: Date.now() }, { merge: true });
     const html = await fetchPage(s.url);
     const parsed = parseResults(html);
+    if (parsed.total === null && parsed.records.length === 0) {
+      throw new RetryableError("Page had no results and no result count (probably an error page)");
+    }
     await cacheRef.set({ fetchedAt: Date.now(), total: parsed.total, records: parsed.records });
     await doc.ref.update({
       state: "done",
