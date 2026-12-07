@@ -46,6 +46,15 @@ export default function App() {
       setMsg(e.message);
     }
   }
+  async function cancel(all) {
+    if (!window.confirm(all ? "Cancel ALL waiting searches in every job?" : "Cancel the waiting searches of this job?")) return;
+    try {
+      const r = await api("/api/cancel", secret, { method: "POST", body: JSON.stringify(all ? { all: true } : { jobId }) });
+      setMsg(`Cancelled ${r.cancelled} waiting searches.`);
+    } catch (e) {
+      setMsg(e.message);
+    }
+  }
   function openJob(id) {
     localStorage.setItem("pares-job", id);
     setPicked([]);
@@ -138,6 +147,8 @@ export default function App() {
       <button onClick={submit}>Queue searches</button>
       <p className="mute">{msg}</p>
       <button className="small" style={{ marginLeft: 0 }} onClick={loadRecent}>Recent searches</button>
+      {jobId && <button className="small" onClick={() => cancel(false)}>Cancel this job</button>}
+      <button className="small" onClick={() => cancel(true)}>Cancel ALL jobs</button>
       {recent.length > 0 && (
         <div className="filter">
           {recent.map((j) => (
@@ -157,7 +168,8 @@ export default function App() {
         <p>
           <b>{p.done}</b> of {p.total} searches done
           {p.pending ? `, ${p.pending} waiting` : ""}
-          {p.failed ? `, ${p.failed} failed` : ""}.
+          {p.failed ? `, ${p.failed} failed` : ""}
+          {p.cancelled ? `, ${p.cancelled} cancelled` : ""}.
         </p>
       )}
 

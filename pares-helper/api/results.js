@@ -33,7 +33,7 @@ export default async function handler(req, res) {
   const count = (st) => searches.filter((s) => s.state === st).length;
   res.json({
     job: { id: job.id, ...job.data() },
-    progress: { pending: count("pending"), done: count("done"), failed: count("failed"), total: searches.length },
+    progress: { pending: count("pending"), done: count("done"), failed: count("failed"), cancelled: count("cancelled"), total: searches.length },
     searches: searches.map((s) => ({
       term: s.term,
       state: s.state,

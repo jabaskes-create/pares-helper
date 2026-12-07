@@ -36,6 +36,8 @@ export default async function handler(req, res) {
     return res.json({ done: doc.id, fromCache: true });
   }
 
+  const stillWanted = async () => (await doc.ref.get()).data()?.state === "pending";
+
   try {
     await store.collection("meta").doc("worker").set({ lastFetchAt: Date.now() }, { merge: true });
     const html = await fetchPage(s.url);
@@ -44,6 +46,7 @@ export default async function handler(req, res) {
       throw new RetryableError("Page had no results and no result count (probably an error page)");
     }
     await cacheRef.set({ fetchedAt: Date.now(), total: parsed.total, records: parsed.records });
+    if (!(await stillWanted())) return res.json({ cancelled: doc.id });
     await doc.ref.update({
       state: "done",
       nextTryAt: null,
@@ -54,6 +57,7 @@ export default async function handler(req, res) {
     });
     return res.json({ done: doc.id, total: parsed.total });
   } catch (e) {
+    if (!(await stillWanted())) return res.json({ cancelled: doc.id });
     const attempts = (s.attempts || 0) + 1;
     if (e instanceof RetryableError && attempts < MAX_ATTEMPTS) {
       await doc.ref.update({ attempts, nextTryAt: Date.now() + backoffMs(attempts), error: e.message });
