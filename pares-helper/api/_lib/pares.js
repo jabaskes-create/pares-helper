@@ -9,13 +9,24 @@ const enc = (s) => encodeURIComponent(s).replace(/%20/g, "+");
 // Address format seen on PARES 2.0 (December 2026):
 //   find?nm=&texto=grana+cochinilla&anio1=1700&fechaInicio=1700--&anio2=1799&fechaFin=1799--&signaturaCompleta=S
 // Note: several words are combined with AND. Search words one at a time for wider nets.
-export function buildFindUrl({ text, fromYear, toYear }) {
+// Archive codes read from PARES's own advanced-search form (Dec 2026).
+// Address seen for one archive: find?nm=&texto=cochinilla&archivo=10&signaturaCompleta=S
+export const ARCHIVES = {
+  10: "Archivo General de Indias",
+  2: "Archivo General de Simancas",
+  9: "Archivo Histórico Nacional",
+};
+
+export function buildFindUrl({ text, fromYear, toYear, archive }) {
   if (!text || !text.trim()) throw new Error("text is required");
   let url = `${BASE}/find?nm=&texto=${enc(text.trim())}`;
   const ok = (y) => Number.isInteger(y) && y >= 500 && y <= 2100;
-  if (ok(fromYear) && ok(toYear)) {
-    url += `&anio1=${fromYear}&fechaInicio=${fromYear}--&anio2=${toYear}&fechaFin=${toYear}--&signaturaCompleta=S`;
-  }
+  const hasDates = ok(fromYear) && ok(toYear);
+  const code = Number(archive);
+  const hasArchive = Number.isInteger(code) && code > 0;
+  if (hasDates) url += `&anio1=${fromYear}&fechaInicio=${fromYear}--&anio2=${toYear}&fechaFin=${toYear}--`;
+  if (hasArchive) url += `&archivo=${code}`;
+  if (hasDates || hasArchive) url += "&signaturaCompleta=S";
   return url;
 }
 
