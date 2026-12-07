@@ -40,6 +40,7 @@ export default async function handler(req, res) {
       total: s.total,
       attempts: s.attempts,
       error: s.error,
+      nextTryAt: s.nextTryAt || null,
     })),
     records,
   });
