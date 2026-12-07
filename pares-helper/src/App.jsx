@@ -34,7 +34,24 @@ export default function App() {
   const [msg, setMsg] = useState("");
   const [limit, setLimit] = useState([]); // archive codes to search; empty = all archives
   const [picked, setPicked] = useState([]); // archive names; empty = show all
+  const [recent, setRecent] = useState([]); // earlier jobs, newest first
   const timer = useRef(null);
+
+  async function loadRecent() {
+    try {
+      const r = await api("/api/results", secret);
+      setRecent(r.jobs || []);
+      if (!(r.jobs || []).length) setMsg("No earlier searches found.");
+    } catch (e) {
+      setMsg(e.message);
+    }
+  }
+  function openJob(id) {
+    localStorage.setItem("pares-job", id);
+    setPicked([]);
+    setData(null);
+    setJobId(id);
+  }
 
   useEffect(() => {
     if (!jobId || !secret) return;
@@ -120,6 +137,21 @@ export default function App() {
       </div>
       <button onClick={submit}>Queue searches</button>
       <p className="mute">{msg}</p>
+      <button className="small" style={{ marginLeft: 0 }} onClick={loadRecent}>Recent searches</button>
+      {recent.length > 0 && (
+        <div className="filter">
+          {recent.map((j) => (
+            <label key={j.id} style={{ cursor: "pointer" }} onClick={() => openJob(j.id)}>
+              <b>{j.topic}</b>{" "}
+              <span className="mute">
+                {new Date(j.createdAt).toLocaleString()} · {j.searchCount} searches
+                {j.archives && j.archives.length ? ` · ${j.archives.length} archive${j.archives.length > 1 ? "s" : ""}` : ""}
+                {j.id === jobId ? " · showing" : ""}
+              </span>
+            </label>
+          ))}
+        </div>
+      )}
 
       {p && (
         <p>
