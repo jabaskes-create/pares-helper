@@ -84,6 +84,20 @@ export default function App() {
   const toggle = (name) =>
     setPicked((p) => (p.includes(name) ? p.filter((x) => x !== name) : [...p, name]));
 
+  // what the worker has been running into: error text -> how many searches, plus next retry time
+  const status = useMemo(() => {
+    const list = data?.searches || [];
+    const errs = new Map();
+    let tries = 0;
+    let next = null;
+    for (const x of list) {
+      tries += x.attempts || 0;
+      if (x.state === "pending" && x.error) errs.set(x.error, (errs.get(x.error) || 0) + 1);
+      if (x.state === "pending" && x.nextTryAt && (next === null || x.nextTryAt < next)) next = x.nextTryAt;
+    }
+    return { tries, errs: [...errs.entries()], next };
+  }, [data]);
+
   const p = data?.progress;
   return (
     <main>
@@ -112,6 +126,14 @@ export default function App() {
           <b>{p.done}</b> of {p.total} searches done
           {p.pending ? `, ${p.pending} waiting` : ""}
           {p.failed ? `, ${p.failed} failed` : ""}.
+        </p>
+      )}
+
+      {p && status.tries > 0 && (
+        <p className="mute">
+          Tried {status.tries} time{status.tries === 1 ? "" : "s"} so far.
+          {status.errs.length > 0 && <> Problems: {status.errs.map(([e, n]) => `${e} (${n} search${n === 1 ? "" : "es"})`).join("; ")}.</>}
+          {status.next && <> Next try around {new Date(status.next).toLocaleTimeString()}.</>}
         </p>
       )}
 
