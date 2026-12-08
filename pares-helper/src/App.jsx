@@ -35,6 +35,8 @@ export default function App() {
   const [limit, setLimit] = useState([]); // archive codes to search; empty = all archives
   const [picked, setPicked] = useState([]); // archive names; empty = show all
   const [recent, setRecent] = useState([]); // earlier jobs, newest first
+  const [review, setReview] = useState(null); // suggested terms awaiting review
+  const [custom, setCustom] = useState("");
   const timer = useRef(null);
 
   async function loadRecent() {
@@ -76,16 +78,60 @@ export default function App() {
     return () => clearInterval(timer.current);
   }, [jobId, secret]);
 
-  async function submit() {
-    setMsg("Planning searches…");
+  async function suggest() {
+    setMsg("Asking Claude for search terms…");
     localStorage.setItem("pares-secret", secret);
+    try {
+      const r = await api("/api/suggest", secret, { method: "POST", body: JSON.stringify({ topic, fromYear: from, toYear: to }) });
+      setReview({
+        interpretation: r.interpretation,
+        anchor: r.anchor || "",
+        groups: [
+          ...r.groups.map((g) => ({ label: g.label, terms: g.terms.map((t) => ({ text: t, on: true })) })),
+          ...(r.phrases.length ? [{ label: "phrases (quote handling untested)", terms: r.phrases.map((t) => ({ text: `"${t}"`, on: false })) }] : []),
+        ],
+      });
+      setMsg("Review the terms below, untick any you don't want, then queue.");
+    } catch (e) {
+      setMsg(e.message);
+    }
+  }
+
+  const toggleTerm = (gi, ti) =>
+    setReview((r) => ({ ...r, groups: r.groups.map((g, i) => (i !== gi ? g : { ...g, terms: g.terms.map((t, j) => (j !== ti ? t : { ...t, on: !t.on })) })) }));
+
+  function addCustom() {
+    const words = custom.split(",").map((w) => w.trim()).filter(Boolean);
+    if (!words.length) return;
+    setReview((r) => {
+      const has = r.groups.findIndex((g) => g.label === "my terms");
+      const added = words.map((text) => ({ text, on: true }));
+      if (has >= 0) return { ...r, groups: r.groups.map((g, i) => (i === has ? { ...g, terms: [...g.terms, ...added] } : g)) };
+      return { ...r, groups: [...r.groups, { label: "my terms", terms: added }] };
+    });
+    setCustom("");
+  }
+
+  const chosen = review ? review.groups.flatMap((g) => g.terms.filter((t) => t.on).map((t) => ({ label: g.label, text: t.text }))) : [];
+
+  // address that opens one term in PARES itself (one archive only when exactly one is ticked)
+  const parseUrl = (text) => {
+    const w = [review?.anchor, text].filter(Boolean).join(" ").trim();
+    let u = `https://pares.cultura.gob.es/ParesBusquedas20/catalogo/find?nm=&texto=${encodeURIComponent(w).replace(/%20/g, "+")}`;
+    if (limit.length === 1) u += `&archivo=${limit[0]}&signaturaCompleta=S`;
+    return u;
+  };
+
+  async function queue() {
+    setMsg("Queuing searches…");
     try {
       const r = await api("/api/plan", secret, {
         method: "POST",
-        body: JSON.stringify({ topic, fromYear: from, toYear: to, archives: limit }),
+        body: JSON.stringify({ topic, fromYear: from, toYear: to, archives: limit, terms: chosen, anchor: review.anchor, interpretation: review.interpretation }),
       });
       localStorage.setItem("pares-job", r.jobId);
       setPicked([]);
+      setReview(null);
       setJobId(r.jobId);
       setMsg(`Queued ${r.queued} searches. You can close this page; they run in the background.`);
     } catch (e) {
@@ -144,13 +190,42 @@ export default function App() {
           </label>
         ))}
       </div>
-      <button onClick={submit}>Queue searches</button>
+      <button onClick={suggest}>Suggest search terms</button>
       <p className="mute">{msg}</p>
+
+      {review && (
+        <div className="filter">
+          {review.interpretation && <p className="mute">{review.interpretation}</p>}
+          <div className="mute">
+            Word added to every search (clear to turn off):
+            <input style={{ marginTop: 4 }} value={review.anchor} onChange={(e) => setReview({ ...review, anchor: e.target.value })} />
+          </div>
+          {review.groups.map((g, gi) => (
+            <div key={g.label + gi} style={{ marginTop: 10 }}>
+              <b>{g.label}</b>
+              {g.terms.map((t, ti) => (
+                <label key={t.text + ti}>
+                  <input type="checkbox" checked={t.on} onChange={() => toggleTerm(gi, ti)} />
+                  {t.text}{" "}
+                  <a href={parseUrl(t.text)} target="_blank" rel="noopener noreferrer" className="mute">open in PARES</a>
+                </label>
+              ))}
+            </div>
+          ))}
+          <div className="row" style={{ marginTop: 10 }}>
+            <input placeholder="Add your own words, comma separated" value={custom} onChange={(e) => setCustom(e.target.value)} />
+            <button className="small" style={{ margin: 0 }} onClick={addCustom}>Add</button>
+          </div>
+          <button onClick={queue} disabled={!chosen.length}>Queue {chosen.length} search term{chosen.length === 1 ? "" : "s"}{limit.length > 1 ? ` x ${limit.length} archives` : ""}</button>
+          <button className="small" style={{ marginLeft: 0, marginTop: 8 }} onClick={() => setReview(null)}>Discard</button>
+        </div>
+      )}
       <button className="small" style={{ marginLeft: 0 }} onClick={loadRecent}>Recent searches</button>
       {jobId && <button className="small" onClick={() => cancel(false)}>Cancel this job</button>}
       <button className="small" onClick={() => cancel(true)}>Cancel ALL jobs</button>
       {recent.length > 0 && (
         <div className="filter">
+          <button className="small" style={{ marginLeft: 0, marginBottom: 6 }} onClick={() => setRecent([])}>Hide</button>
           {recent.map((j) => (
             <label key={j.id} style={{ cursor: "pointer" }} onClick={() => openJob(j.id)}>
               <b>{j.topic}</b>{" "}
